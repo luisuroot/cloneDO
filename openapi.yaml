@@ -1,0 +1,161 @@
+openapi: 3.0.3
+info:
+  title: Agente Estación 11 - DevSecOps y Sandbox
+  version: 0.1.0
+  description: >
+    Microservicio autónomo de verificación de seguridad (baseline) y preparación
+    de entorno aislado (sandbox) para pruebas dinámicas en la línea CIM.
+servers:
+  - url: http://localhost:3000
+    description: Entorno local de desarrollo
+paths:
+  /health:
+    get:
+      summary: Verifica el estado de salud del agente
+      description: Devuelve HTTP 200 y estado online cuando el microservicio está operativo.
+      responses:
+        "200":
+          description: Agente en línea
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, agent_id, endpoint]
+                properties:
+                  status:
+                    type: string
+                    example: online
+                  agent_id:
+                    type: string
+                    example: agent-devsecops-eq11
+                  endpoint:
+                    type: string
+                    example: /api/v1/devsecops/verify-run
+
+  /api/v1/devsecops/verify-run:
+    post:
+      summary: Verifica seguridad y prepara/reporta el entorno aislado
+      description: >
+        Recibe el paquete consolidado bajo el contrato JSON de la línea, valida
+        el payload (HTTP 422 si es inválido) y responde RUNNING o REJECTED
+        (o liberación tipada si corresponde).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [job_id, iteration, action, context, current_files]
+              properties:
+                job_id:
+                  type: string
+                  example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+                iteration:
+                  type: integer
+                  example: 1
+                action:
+                  type: string
+                  example: BUILD_OR_FIX
+                context:
+                  type: object
+                  required: [user_prompt]
+                  properties:
+                    user_prompt:
+                      type: string
+                      example: Sistema de inventario básico
+                    requirements:
+                      type: object
+                    architecture:
+                      type: object
+                      properties:
+                        branch_flags:
+                          type: object
+                          properties:
+                            frontend:
+                              type: boolean
+                            ui_css:
+                              type: boolean
+                            backend:
+                              type: boolean
+                            database:
+                              type: boolean
+                current_files:
+                  type: object
+                  additionalProperties:
+                    type: string
+                feedback_from_debugger:
+                  type: object
+                  nullable: true
+      responses:
+        "200":
+          description: Respuesta estructurada de la estación
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job_id, agent_id, iteration, status, metrics, generated_files, audit_report]
+                properties:
+                  job_id:
+                    type: string
+                  agent_id:
+                    type: string
+                    example: agent-devsecops-eq11
+                  iteration:
+                    type: integer
+                    example: 1
+                  status:
+                    type: string
+                    enum: [RUNNING, REJECTED, SKIPPED_RELEASED]
+                  sandbox_url:
+                    type: string
+                    nullable: true
+                    example: http://sandbox-eq11-9b1deb4d.internal:8000
+                  metrics:
+                    type: object
+                    required: [execution_time_ms]
+                    properties:
+                      llm_provider:
+                        type: string
+                        example: none
+                      model_used:
+                        type: string
+                        example: mock-baseline-v1
+                      tokens_consumed:
+                        type: integer
+                        example: 0
+                      execution_time_ms:
+                        type: integer
+                        example: 5
+                  generated_files:
+                    type: object
+                    additionalProperties:
+                      type: string
+                  audit_report:
+                    type: object
+                    required: [verdict, issues, logs]
+                    properties:
+                      verdict:
+                        type: string
+                      sandbox_url:
+                        type: string
+                        nullable: true
+                      issues:
+                        type: array
+                        items:
+                          type: object
+                      logs:
+                        type: array
+                        items:
+                          type: string
+        "422":
+          description: Payload inválido según el contrato JSON
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: UNPROCESSABLE_ENTITY
+                  message:
+                    type: string
